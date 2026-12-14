@@ -199,12 +199,30 @@
       
       <!-- Selected Date Card -->
       <div class="bg-[#131b2a] border border-slate-800/80 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <span class="text-[11px] uppercase tracking-wider text-slate-400">Selected Date</span>
-            <div id="selectedDateText" class="text-base font-semibold text-white">--</div>
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+            <div>
+              <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Selected Date</span>
+              <div id="selectedDateText" class="text-base font-semibold text-white leading-tight">--</div>
+            </div>
+            <!-- Quick Account Pill & Switcher -->
+            <div class="relative" id="cardAccountDropdownWrapper">
+              <button type="button" onclick="toggleCardAccountDropdown(event)" class="text-[11px] bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2.5 py-1 rounded-lg transition flex items-center gap-1.5 font-medium max-w-[140px]" title="Active Account (click to switch)">
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0"></span>
+                <span id="cardAccountLabel" class="truncate">Main Account</span>
+                <span class="text-[10px] opacity-75 shrink-0">▾</span>
+              </button>
+              <div id="cardAccountDropdownMenu" class="absolute left-0 top-full mt-1.5 w-48 hidden z-50">
+                <div class="bg-[#131b2a] border border-slate-700/80 rounded-xl shadow-2xl py-1 text-xs backdrop-blur-md">
+                  <div class="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 tracking-wider">Switch Account</div>
+                  <div id="cardAccountListContainer" class="max-h-48 overflow-y-auto space-y-0.5 px-1">
+                    <!-- Injected via JS -->
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          <button id="addTradeBtn" onclick="startNewTradeEntry()" class="text-xs bg-blue-600 hover:bg-blue-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition shadow">
+          <button id="addTradeBtn" onclick="startNewTradeEntry()" class="text-xs bg-blue-600 hover:bg-blue-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition shadow shrink-0">
             + New Trade
           </button>
         </div>
@@ -516,38 +534,57 @@
     }
 
     function renderAccountUI() {
+      const activeAccName = getAccountName(currentAccountId);
       const labelEl = document.getElementById('currentAccountLabel');
-      if (labelEl) labelEl.innerText = getAccountName(currentAccountId);
+      if (labelEl) labelEl.innerText = activeAccName;
+
+      const cardLabelEl = document.getElementById('cardAccountLabel');
+      if (cardLabelEl) cardLabelEl.innerText = activeAccName;
 
       const listContainer = document.getElementById('accountListContainer');
-      if (!listContainer) return;
-      listContainer.innerHTML = '';
+      const cardListContainer = document.getElementById('cardAccountListContainer');
+      if (listContainer) listContainer.innerHTML = '';
+      if (cardListContainer) cardListContainer.innerHTML = '';
 
       accounts.forEach((acc) => {
         const isCurrent = acc.id === currentAccountId;
-        const item = document.createElement('div');
-        item.className = `flex items-center justify-between p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
-        
-        item.onclick = () => switchAccount(acc.id);
 
-        item.innerHTML = `
-          <div class="flex items-center gap-2 flex-1 min-w-0 pr-1">
-            <span class="text-xs">${isCurrent ? '✓' : '•'}</span>
-            <span class="truncate text-xs">${acc.name}</span>
-          </div>
-          <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-            <button type="button" onclick="promptRenameAccount('${acc.id}')" class="p-1 hover:text-blue-400 text-slate-400 transition" title="Rename Account">
-              ✏️
-            </button>
-            ${accounts.length > 1 ? `
-              <button type="button" onclick="deleteAccount('${acc.id}', event)" class="p-1 hover:text-rose-400 text-slate-500 transition" title="Delete Account">
-                🗑
+        if (listContainer) {
+          const item = document.createElement('div');
+          item.className = `flex items-center justify-between p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
+          
+          item.onclick = () => switchAccount(acc.id);
+
+          item.innerHTML = `
+            <div class="flex items-center gap-2 flex-1 min-w-0 pr-1">
+              <span class="text-xs">${isCurrent ? '✓' : '•'}</span>
+              <span class="truncate text-xs">${acc.name}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+              <button type="button" onclick="promptRenameAccount('${acc.id}')" class="p-1 hover:text-blue-400 text-slate-400 transition" title="Rename Account">
+                ✏️
               </button>
-            ` : ''}
-          </div>
-        `;
+              ${accounts.length > 1 ? `
+                <button type="button" onclick="deleteAccount('${acc.id}', event)" class="p-1 hover:text-rose-400 text-slate-500 transition" title="Delete Account">
+                  🗑
+                </button>
+              ` : ''}
+            </div>
+          `;
 
-        listContainer.appendChild(item);
+          listContainer.appendChild(item);
+        }
+
+        if (cardListContainer) {
+          const cardItem = document.createElement('div');
+          cardItem.className = `flex items-center gap-2 p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
+          cardItem.onclick = () => switchAccount(acc.id);
+          cardItem.innerHTML = `
+            <span class="text-xs shrink-0">${isCurrent ? '✓' : '•'}</span>
+            <span class="truncate text-xs">${acc.name}</span>
+          `;
+          cardListContainer.appendChild(cardItem);
+        }
       });
     }
 
@@ -557,8 +594,18 @@
       if (menu) menu.classList.toggle('hidden');
     }
 
+    function toggleCardAccountDropdown(e) {
+      e.stopPropagation();
+      const menu = document.getElementById('cardAccountDropdownMenu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
     function switchAccount(accId) {
-      if (currentAccountId === accId) return;
+      if (currentAccountId === accId) {
+        const cardMenu = document.getElementById('cardAccountDropdownMenu');
+        if (cardMenu) cardMenu.classList.add('hidden');
+        return;
+      }
       currentAccountId = accId;
       localStorage.setItem(STORAGE_KEY_CURRENT_ACCOUNT, currentAccountId);
       tradesData = accountsData[currentAccountId] || {};
@@ -566,6 +613,8 @@
       
       const menu = document.getElementById('accountDropdownMenu');
       if (menu) menu.classList.add('hidden');
+      const cardMenu = document.getElementById('cardAccountDropdownMenu');
+      if (cardMenu) cardMenu.classList.add('hidden');
 
       renderAccountUI();
       renderCalendar();
@@ -887,6 +936,10 @@
       if (accMenu && !accMenu.classList.contains('hidden')) {
         accMenu.classList.add('hidden');
       }
+      const cardAccMenu = document.getElementById('cardAccountDropdownMenu');
+      if (cardAccMenu && !cardAccMenu.classList.contains('hidden')) {
+        cardAccMenu.classList.add('hidden');
+      }
     });
 
     // Calendar
@@ -1112,7 +1165,7 @@
     function selectDate(dateKey) {
       selectedDateStr = dateKey;
       document.getElementById('selectedDateText').innerText = new Date(dateKey + 'T00:00:00').toLocaleDateString('en-US', {
-        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+        month: 'long', day: 'numeric'
       });
       renderCalendar();
       cancelTradeEntry();
