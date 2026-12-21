@@ -199,28 +199,10 @@
       
       <!-- Selected Date Card -->
       <div class="bg-[#131b2a] border border-slate-800/80 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
-        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-          <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-            <div>
-              <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Selected Date</span>
-              <div id="selectedDateText" class="text-base font-semibold text-white leading-tight">--</div>
-            </div>
-            <!-- Quick Account Pill & Switcher -->
-            <div class="relative" id="cardAccountDropdownWrapper">
-              <button type="button" onclick="toggleCardAccountDropdown(event)" class="text-[11px] bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2.5 py-1 rounded-lg transition flex items-center gap-1.5 font-medium max-w-[140px]" title="Active Account (click to switch)">
-                <span class="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0"></span>
-                <span id="cardAccountLabel" class="truncate">Main Account</span>
-                <span class="text-[10px] opacity-75 shrink-0">▾</span>
-              </button>
-              <div id="cardAccountDropdownMenu" class="absolute left-0 top-full mt-1.5 w-48 hidden z-50">
-                <div class="bg-[#131b2a] border border-slate-700/80 rounded-xl shadow-2xl py-1 text-xs backdrop-blur-md">
-                  <div class="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 tracking-wider">Switch Account</div>
-                  <div id="cardAccountListContainer" class="max-h-48 overflow-y-auto space-y-0.5 px-1">
-                    <!-- Injected via JS -->
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Selected Date</span>
+            <div id="selectedDateText" class="text-base font-semibold text-white leading-tight">--</div>
           </div>
           <button id="addTradeBtn" onclick="startNewTradeEntry()" class="text-xs bg-blue-600 hover:bg-blue-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition shadow shrink-0">
             + New Trade
@@ -422,10 +404,11 @@
     let tempTradeValues = {};
     let editingFieldIndex = null;
 
-    // Wizard mode: 'new' = required fields only, 'pending' = optional/missing fields for existing trade
+    // Wizard mode: 'new' = account + required fields, 'pending' = optional/missing fields for existing trade
     let wizardMode = 'new';
     let pendingWizardTradeIdx = null;
     let wizardFields = []; // subset of customFields shown in wizard
+    let selectedWizardAccountId = null;
 
     function formatDateKey(d) {
       const year = d.getFullYear();
@@ -534,57 +517,38 @@
     }
 
     function renderAccountUI() {
-      const activeAccName = getAccountName(currentAccountId);
       const labelEl = document.getElementById('currentAccountLabel');
-      if (labelEl) labelEl.innerText = activeAccName;
-
-      const cardLabelEl = document.getElementById('cardAccountLabel');
-      if (cardLabelEl) cardLabelEl.innerText = activeAccName;
+      if (labelEl) labelEl.innerText = getAccountName(currentAccountId);
 
       const listContainer = document.getElementById('accountListContainer');
-      const cardListContainer = document.getElementById('cardAccountListContainer');
-      if (listContainer) listContainer.innerHTML = '';
-      if (cardListContainer) cardListContainer.innerHTML = '';
+      if (!listContainer) return;
+      listContainer.innerHTML = '';
 
       accounts.forEach((acc) => {
         const isCurrent = acc.id === currentAccountId;
+        const item = document.createElement('div');
+        item.className = `flex items-center justify-between p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
+        
+        item.onclick = () => switchAccount(acc.id);
 
-        if (listContainer) {
-          const item = document.createElement('div');
-          item.className = `flex items-center justify-between p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
-          
-          item.onclick = () => switchAccount(acc.id);
-
-          item.innerHTML = `
-            <div class="flex items-center gap-2 flex-1 min-w-0 pr-1">
-              <span class="text-xs">${isCurrent ? '✓' : '•'}</span>
-              <span class="truncate text-xs">${acc.name}</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-              <button type="button" onclick="promptRenameAccount('${acc.id}')" class="p-1 hover:text-blue-400 text-slate-400 transition" title="Rename Account">
-                ✏️
-              </button>
-              ${accounts.length > 1 ? `
-                <button type="button" onclick="deleteAccount('${acc.id}', event)" class="p-1 hover:text-rose-400 text-slate-500 transition" title="Delete Account">
-                  🗑
-                </button>
-              ` : ''}
-            </div>
-          `;
-
-          listContainer.appendChild(item);
-        }
-
-        if (cardListContainer) {
-          const cardItem = document.createElement('div');
-          cardItem.className = `flex items-center gap-2 p-2 rounded-lg transition cursor-pointer select-none ${isCurrent ? 'bg-blue-600/20 text-blue-300 font-semibold border border-blue-500/40' : 'hover:bg-slate-800 text-slate-200'}`;
-          cardItem.onclick = () => switchAccount(acc.id);
-          cardItem.innerHTML = `
-            <span class="text-xs shrink-0">${isCurrent ? '✓' : '•'}</span>
+        item.innerHTML = `
+          <div class="flex items-center gap-2 flex-1 min-w-0 pr-1">
+            <span class="text-xs">${isCurrent ? '✓' : '•'}</span>
             <span class="truncate text-xs">${acc.name}</span>
-          `;
-          cardListContainer.appendChild(cardItem);
-        }
+          </div>
+          <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+            <button type="button" onclick="promptRenameAccount('${acc.id}')" class="p-1 hover:text-blue-400 text-slate-400 transition" title="Rename Account">
+              ✏️
+            </button>
+            ${accounts.length > 1 ? `
+              <button type="button" onclick="deleteAccount('${acc.id}', event)" class="p-1 hover:text-rose-400 text-slate-500 transition" title="Delete Account">
+                🗑
+              </button>
+            ` : ''}
+          </div>
+        `;
+
+        listContainer.appendChild(item);
       });
     }
 
@@ -594,18 +558,8 @@
       if (menu) menu.classList.toggle('hidden');
     }
 
-    function toggleCardAccountDropdown(e) {
-      e.stopPropagation();
-      const menu = document.getElementById('cardAccountDropdownMenu');
-      if (menu) menu.classList.toggle('hidden');
-    }
-
     function switchAccount(accId) {
-      if (currentAccountId === accId) {
-        const cardMenu = document.getElementById('cardAccountDropdownMenu');
-        if (cardMenu) cardMenu.classList.add('hidden');
-        return;
-      }
+      if (currentAccountId === accId) return;
       currentAccountId = accId;
       localStorage.setItem(STORAGE_KEY_CURRENT_ACCOUNT, currentAccountId);
       tradesData = accountsData[currentAccountId] || {};
@@ -613,8 +567,6 @@
       
       const menu = document.getElementById('accountDropdownMenu');
       if (menu) menu.classList.add('hidden');
-      const cardMenu = document.getElementById('cardAccountDropdownMenu');
-      if (cardMenu) cardMenu.classList.add('hidden');
 
       renderAccountUI();
       renderCalendar();
@@ -936,10 +888,6 @@
       if (accMenu && !accMenu.classList.contains('hidden')) {
         accMenu.classList.add('hidden');
       }
-      const cardAccMenu = document.getElementById('cardAccountDropdownMenu');
-      if (cardAccMenu && !cardAccMenu.classList.contains('hidden')) {
-        cardAccMenu.classList.add('hidden');
-      }
     });
 
     // Calendar
@@ -1061,13 +1009,20 @@
         cell.appendChild(topRow);
 
         if (hasTrades) {
-          const count = tradesData[dateKey].length;
+          const dayTrades = tradesData[dateKey] || [];
+          const count = dayTrades.length;
+          const hasIncomplete = dayTrades.some(trade =>
+            customFields.some(f => trade[f.id] === undefined || trade[f.id] === null || String(trade[f.id]).trim() === '')
+          );
           const dotColor = dayOutcome === 'win' ? 'bg-emerald-400' : dayOutcome === 'loss' ? 'bg-rose-400' : 'bg-slate-400';
           const indicator = document.createElement('div');
-          indicator.className = 'flex items-center gap-1';
+          indicator.className = 'flex items-center justify-between';
           indicator.innerHTML = `
-            <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
-            <span class="text-[10px] font-mono ${dayOutcome === 'win' ? 'text-emerald-400' : dayOutcome === 'loss' ? 'text-rose-400' : 'text-slate-400'}">${count}</span>
+            <div class="flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+              <span class="text-[10px] font-mono ${dayOutcome === 'win' ? 'text-emerald-400' : dayOutcome === 'loss' ? 'text-rose-400' : 'text-slate-400'}">${count}</span>
+            </div>
+            ${hasIncomplete ? '<span class="text-[10px] text-amber-400 leading-none" title="Incomplete trade(s)">◑</span>' : ''}
           `;
           cell.appendChild(indicator);
         }
@@ -1425,9 +1380,14 @@
 
       wizardMode = 'new';
       pendingWizardTradeIdx = null;
+      selectedWizardAccountId = currentAccountId;
       // Required = explicitly true OR not set (undefined treated as required); Optional = explicitly false
-      wizardFields = customFields.filter(f => f.required !== false);
-      if (wizardFields.length === 0) wizardFields = [...customFields];
+      const reqFields = customFields.filter(f => f.required !== false);
+      const baseFields = reqFields.length > 0 ? reqFields : [...customFields];
+      // If user has multiple accounts, ask which account first
+      wizardFields = accounts.length > 1
+        ? [{ id: '__account__', label: 'Select Account', type: 'account' }, ...baseFields]
+        : baseFields;
 
       currentStepIndex = 0;
       tempTradeValues = {};
@@ -1573,7 +1533,18 @@
       const val = tempTradeValues[field.id] || '';
 
       let inputHtml = '';
-      if (field.type === 'dropdown') {
+      if (field.type === 'account') {
+        const tilesHtml = accounts.map(acc => {
+          const isSelected = acc.id === selectedWizardAccountId;
+          return `
+            <button type="button" onclick="selectWizardAccount('${acc.id}')" class="p-3 rounded-xl border ${isSelected ? 'bg-blue-600/30 border-blue-500 text-white font-semibold' : 'bg-[#131b2a] border-slate-700/80 hover:border-blue-500 text-slate-200'} text-xs font-medium text-center transition hover:bg-slate-800 flex items-center justify-center gap-1.5 active:scale-95 shadow-sm">
+              <span>💼</span>
+              <span class="truncate">${acc.name}</span>
+            </button>
+          `;
+        }).join('');
+        inputHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">${tilesHtml}</div>`;
+      } else if (field.type === 'dropdown') {
         const optionsList = field.options || [];
         
         let chipsHtml = '';
@@ -1622,12 +1593,13 @@
               <div class="text-[11px] text-slate-400 uppercase tracking-wider">Field ${currentStepIndex + 1}</div>
               <label class="block text-sm font-semibold text-white mt-0.5">${field.label}</label>
             </div>
+            ${field.type !== 'account' ? `
             <button type="button" onclick="skipCurrentStep()" class="text-slate-400 hover:text-amber-400 p-1.5 rounded-lg hover:bg-slate-800/80 transition" title="Skip">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 18 15 12 9 6"></polyline>
                 <polyline points="15 18 21 12 15 6"></polyline>
               </svg>
-            </button>
+            </button>` : ''}
           </div>
           ${inputHtml}
         </div>
@@ -1666,6 +1638,16 @@
       }
     }
 
+    function selectWizardAccount(accId) {
+      selectedWizardAccountId = accId;
+      if (currentStepIndex < wizardFields.length - 1) {
+        currentStepIndex++;
+        renderSingleStepField();
+      } else {
+        saveFinalTrade();
+      }
+    }
+
     function selectDropdownChip(opt) {
       const field = wizardFields[currentStepIndex];
       tempTradeValues[field.id] = opt;
@@ -1682,7 +1664,7 @@
 
     function saveCurrentFieldVal() {
       const field = wizardFields[currentStepIndex];
-      if (field && field.type === 'dropdown') return;
+      if (!field || field.type === 'dropdown' || field.type === 'account') return;
       const inputEl = document.getElementById('activeStepInput');
       if (inputEl) {
         tempTradeValues[field.id] = inputEl.value.trim();
@@ -1733,6 +1715,13 @@
         renderTradesForDate();
         showToast('✓ Pending fields updated!');
       } else {
+        // If user selected a different account in step 1, switch to it first
+        if (selectedWizardAccountId && selectedWizardAccountId !== currentAccountId) {
+          currentAccountId = selectedWizardAccountId;
+          localStorage.setItem(STORAGE_KEY_CURRENT_ACCOUNT, currentAccountId);
+          tradesData = accountsData[currentAccountId] || {};
+          renderAccountUI();
+        }
         // New trade: save required fields; optional fields stay empty
         if (!tradesData[selectedDateStr]) {
           tradesData[selectedDateStr] = [];
@@ -1742,7 +1731,7 @@
         cancelTradeEntry();
         renderCalendar();
         renderTradesForDate();
-        showToast('✓ Trade saved successfully!');
+        showToast(`✓ Trade saved to ${getAccountName(currentAccountId)}!`);
       }
     }
 
