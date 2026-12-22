@@ -374,6 +374,8 @@
     const STORAGE_KEY_ACCOUNTS = 'mtj_accounts_list';
     const STORAGE_KEY_CURRENT_ACCOUNT = 'mtj_current_account_id';
     const STORAGE_KEY_ACCOUNTS_DATA = 'mtj_accounts_trades_data';
+    const STORAGE_KEY_FIELDS_SCHEMA = 'mtj_fields_schema_version';
+    const CURRENT_FIELDS_SCHEMA_VERSION = 2;
 
     // Default Starter Fields (8 Required + 8 Optional; core fields are locked from deletion)
     const defaultFields = [
@@ -425,19 +427,80 @@
       return `${year}-${month}-${day}`;
     }
 
+    // One-time safe migration: adds missing defaultFields & locks core fields without losing existing trade IDs/data
+    function migrateFieldsToV2(fieldsList) {
+      if (!Array.isArray(fieldsList)) return [...defaultFields];
+      let changed = false;
+      const updated = fieldsList.map(f => ({ ...f }));
+      const coreLockedLabels = new Set(defaultFields.filter(d => d.locked).map(d => d.label.toLowerCase()));
+
+      // 1. Mark existing core fields as locked
+      updated.forEach(f => {
+        const lbl = (f.label || '').trim().toLowerCase();
+        if (coreLockedLabels.has(lbl) && !f.locked) {
+          f.locked = true;
+          changed = true;
+        }
+      });
+
+      // 2. Collect missing defaultFields (split by required/optional so order stays logical)
+      const existingLabels = new Set(updated.map(f => (f.label || '').trim().toLowerCase()));
+      const missingReq = [];
+      const missingOpt = [];
+
+      defaultFields.forEach(def => {
+        const lbl = def.label.trim().toLowerCase();
+        if (!existingLabels.has(lbl)) {
+          const clone = JSON.parse(JSON.stringify(def));
+          // Ensure unique ID that never collides with existing IDs
+          clone.id = 'f_v2_' + def.id;
+          if (clone.required !== false) missingReq.push(clone);
+          else missingOpt.push(clone);
+          changed = true;
+        }
+      });
+
+      // Insert missing required fields right before the first optional field
+      if (missingReq.length > 0) {
+        const firstOptIdx = updated.findIndex(f => f.required === false);
+        if (firstOptIdx !== -1) {
+          updated.splice(firstOptIdx, 0, ...missingReq);
+        } else {
+          updated.push(...missingReq);
+        }
+      }
+
+      // Append missing optional fields at the end
+      if (missingOpt.length > 0) {
+        updated.push(...missingOpt);
+      }
+
+      return { fields: updated, changed };
+    }
+
     function init() {
       // 1. Load Fields
       const savedFields = localStorage.getItem(STORAGE_KEY_FIELDS);
       if (savedFields) {
         try { 
           const parsed = JSON.parse(savedFields);
-          customFields = (Array.isArray(parsed) && parsed.length > 0) ? parsed : defaultFields;
+          customFields = (Array.isArray(parsed) && parsed.length > 0) ? parsed : JSON.parse(JSON.stringify(defaultFields));
         } catch(e) { 
-          customFields = defaultFields; 
+          customFields = JSON.parse(JSON.stringify(defaultFields)); 
         }
       } else {
-        customFields = defaultFields;
+        customFields = JSON.parse(JSON.stringify(defaultFields));
         localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+        localStorage.setItem(STORAGE_KEY_FIELDS_SCHEMA, String(CURRENT_FIELDS_SCHEMA_VERSION));
+      }
+
+      // One-time migration for existing users (localStorage)
+      const localSchemaVer = parseInt(localStorage.getItem(STORAGE_KEY_FIELDS_SCHEMA) || '1', 10);
+      if (localSchemaVer < CURRENT_FIELDS_SCHEMA_VERSION) {
+        const res = migrateFieldsToV2(customFields);
+        customFields = res.fields;
+        localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+        localStorage.setItem(STORAGE_KEY_FIELDS_SCHEMA, String(CURRENT_FIELDS_SCHEMA_VERSION));
       }
 
       // 2. Load Accounts & Current Account
@@ -779,8 +842,20 @@
           }
 
           if (data.customFields && Array.isArray(data.customFields) && data.customFields.length > 0) {
-            customFields = data.customFields;
-            localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+            const cloudSchemaVer = parseInt(data.fieldsSchemaVersion || '1', 10);
+            if (cloudSchemaVer < CURRENT_FIELDS_SCHEMA_VERSION) {
+              const res = migrateFieldsToV2(data.customFields);
+              customFields = res.fields;
+              localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+              localStorage.setItem(STORAGE_KEY_FIELDS_SCHEMA, String(CURRENT_FIELDS_SCHEMA_VERSION));
+              // Save migrated fields & schema version back to Firestore once
+              tradesData = accountsData[currentAccountId] || (data.tradesData && typeof data.tradesData === 'object' ? data.tradesData : {});
+              syncToCloud();
+            } else {
+              customFields = data.customFields;
+              localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+              localStorage.setItem(STORAGE_KEY_FIELDS_SCHEMA, String(cloudSchemaVer));
+            }
           }
 
           tradesData = accountsData[currentAccountId] || (data.tradesData && typeof data.tradesData === 'object' ? data.tradesData : {});
@@ -814,6 +889,7 @@
           accountsData: cleanAccountsData,
           tradesData: cleanTrades,
           customFields: cleanFields,
+          fieldsSchemaVersion: CURRENT_FIELDS_SCHEMA_VERSION,
           lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
         })
         .then(() => {
