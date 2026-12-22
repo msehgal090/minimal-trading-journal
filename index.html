@@ -378,7 +378,7 @@
     // Default Starter Fields (8 Required + 8 Optional; core fields are locked from deletion)
     const defaultFields = [
       // 1. Required — Before / At Entry
-      { id: 'f_1', label: 'Pair', type: 'dropdown', options: ['XAUUSD', 'BTCUSDT', 'EURUSD'], required: true, locked: true },
+      { id: 'f_1', label: 'Pair', type: 'dropdown', options: ['EURUSD', 'XAUUSD', 'BTCUSD'], required: true, locked: true },
       { id: 'f_2', label: 'Side', type: 'dropdown', options: ['Buy', 'Sell'], required: true, locked: true },
       { id: 'f_3', label: 'Session', type: 'dropdown', options: ['Ldn', 'Ny', 'Asia', 'OOS'], required: true, locked: true },
       { id: 'f_4', label: 'Setup', type: 'dropdown', options: ['1H FVG/OB', '1H Sweep', '30m FVG/OB', '30m Sweep', '4H Defense'], required: true },
@@ -1555,24 +1555,22 @@
       } else if (field.type === 'dropdown') {
         const optionsList = field.options || [];
         
-        let chipsHtml = '';
-        if (optionsList.length > 0) {
-          chipsHtml = `
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-              ${optionsList.map((opt) => {
-                const escapedOpt = opt.replace(/'/g, "\\'");
-                const isSelected = val === opt;
-                return `
-                  <button type="button" onclick="selectDropdownChip('${escapedOpt}')" class="p-3 rounded-xl border ${isSelected ? 'bg-blue-600/30 border-blue-500 text-white font-semibold' : 'bg-[#131b2a] border-slate-700/80 hover:border-blue-500 text-slate-200'} text-xs font-medium text-center transition hover:bg-slate-800 flex items-center justify-center gap-1 active:scale-95 shadow-sm">
-                    <span>${opt}</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          `;
-        } else {
-          chipsHtml = `<div class="text-xs text-slate-500 py-3 text-center">No options set for this field.</div>`;
-        }
+        const chipsHtml = `
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            ${optionsList.map((opt) => {
+              const escapedOpt = opt.replace(/'/g, "\\'");
+              const isSelected = val === opt;
+              return `
+                <button type="button" onclick="selectDropdownChip('${escapedOpt}')" class="p-3 rounded-xl border ${isSelected ? 'bg-blue-600/30 border-blue-500 text-white font-semibold' : 'bg-[#131b2a] border-slate-700/80 hover:border-blue-500 text-slate-200'} text-xs font-medium text-center transition hover:bg-slate-800 flex items-center justify-center gap-1 active:scale-95 shadow-sm">
+                  <span>${opt}</span>
+                </button>
+              `;
+            }).join('')}
+            <button type="button" onclick="promptAddDropdownOption()" class="p-3 rounded-xl border border-dashed border-slate-600 hover:border-blue-500 bg-[#0b0f17] hover:bg-blue-600/10 text-slate-400 hover:text-blue-300 text-sm font-bold text-center transition flex items-center justify-center active:scale-95" title="Add new option to ${field.label}">
+              +
+            </button>
+          </div>
+        `;
 
         inputHtml = `
           <div>
@@ -1654,6 +1652,31 @@
       } else {
         saveFinalTrade();
       }
+    }
+
+    function promptAddDropdownOption() {
+      const field = wizardFields[currentStepIndex];
+      if (!field || field.type !== 'dropdown') return;
+
+      const newOpt = prompt(`Add new option for "${field.label}":`);
+      if (!newOpt || !newOpt.trim()) return;
+      const trimmed = newOpt.trim();
+
+      const targetField = customFields.find(f => f.id === field.id);
+      if (!targetField) return;
+
+      if (!Array.isArray(targetField.options)) targetField.options = [];
+      if (!targetField.options.includes(trimmed)) {
+        pushUndoState(`Add Option "${trimmed}"`);
+        targetField.options.push(trimmed);
+        field.options = targetField.options;
+        localStorage.setItem(STORAGE_KEY_FIELDS, JSON.stringify(customFields));
+        syncToCloud();
+        renderFieldsList();
+        showToast(`✓ Added "${trimmed}" to ${field.label}`);
+      }
+
+      selectDropdownChip(trimmed);
     }
 
     function selectDropdownChip(opt) {
